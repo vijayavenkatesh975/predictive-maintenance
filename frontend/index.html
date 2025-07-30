@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Predictive Maintenance Tool</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: linear-gradient(to right, #c2e9fb, #a1c4fd);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .container {
+      background: white;
+      padding: 30px;
+      border-radius: 12px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+      width: 400px;
+    }
+    h2 {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    input {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      width: 100%;
+      padding: 12px;
+      background-color: #4285f4;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 16px;
+      cursor: pointer;
+      margin-top: 10px;
+    }
+    #result {
+      margin-top: 20px;
+      font-weight: bold;
+      text-align: center;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🔧 Predictive Maintenance</h2>
+
+    <input type="number" step="any" id="input1" placeholder="Sensor 1">
+    <input type="number" step="any" id="input2" placeholder="Sensor 2">
+    <input type="number" step="any" id="input3" placeholder="Sensor 3">
+    <input type="number" step="any" id="input4" placeholder="Sensor 4">
+    <input type="number" step="any" id="input5" placeholder="Sensor 5">
+    <input type="number" step="any" id="input6" placeholder="Sensor 6">
+    <input type="number" step="any" id="input7" placeholder="Sensor 7">
+    <input type="number" step="any" id="input8" placeholder="Sensor 8">
+
+    <button onclick="predict()">Predict Maintenance Risk</button>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    async function predict() {
+      const inputs = [];
+      for (let i = 1; i <= 8; i++) {
+        const val = parseFloat(document.getElementById(`input${i}`).value);
+        if (isNaN(val)) {
+          alert("Please fill in all 8 sensor values!");
+          return;
+        }
+        inputs.push(val);
+      }
+
+      const response = await fetch("http://127.0.0.1:5000/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: inputs })
+      });
+
+      const result = await response.json();
+      const output = result.prediction;
+
+      const resultDiv = document.getElementById("result");
+      if (output === 1) {
+        resultDiv.innerHTML = "⚠️ <span style='color: red;'>Maintenance Required</span>";
+      } else {
+        resultDiv.innerHTML = "✅ <span style='color: green;'>No Maintenance Needed</span>";
+      }
+    }
+  </script>
+</body>
+</html>
