@@ -25,8 +25,13 @@ def test_all_page_assets_and_routes_load(client):
     assert res.status_code == 200
     html = res.get_data(as_text=True)
 
-    # All 9 sidebar navigation items
-    for route in ["overview", "predict", "live", "machines", "analytics", "alerts", "history", "models", "settings"]:
+    # Health check endpoint for Render
+    health_res = client.get("/health")
+    assert health_res.status_code == 200
+    assert health_res.get_json()["status"] == "ok"
+
+    # All sidebar navigation items (9 pages + Instructions & Guide)
+    for route in ["overview", "predict", "live", "machines", "analytics", "alerts", "history", "models", "settings", "instructions"]:
         assert f'href="#/{route}"' in html
         js_res = client.get(f"/js/pages/{route}.js")
         assert js_res.status_code == 200, f"Page JS missing: js/pages/{route}.js"

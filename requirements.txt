@@ -9,3 +9,4 @@ seaborn
 flask
 joblib
 pytest
+gunicorn

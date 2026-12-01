@@ -16,6 +16,7 @@
     history: () => window.Pages.history,
     models: () => window.Pages.models,
     settings: () => window.Pages.settings,
+    instructions: () => window.Pages.instructions,
   };
 
   function navigate() {

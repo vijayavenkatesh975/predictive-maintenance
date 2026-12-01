@@ -1,4 +1,5 @@
 """Flask application entry point and Blueprint registration."""
+import os
 from pathlib import Path
 import sys
 
@@ -66,4 +67,5 @@ app = create_app()
 
 if __name__ == "__main__":
     # use_reloader=False prevents Flask from spawning duplicate simulator threads on Windows
-    app.run(host="127.0.0.1", port=5000, debug=True, use_reloader=False)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="127.0.0.1", port=port, debug=True, use_reloader=False)
