@@ -1,89 +1,62 @@
 /**
- * Application Hash Router, Theme Switcher (in-memory), and Responsive Sidebar Controller.
+ * Simple hash router and dark-mode toggle persisted in localStorage.
  */
 
 (function () {
-  let darkTheme = false;
-  let activeCleanup = null;
+  const THEME_KEY = "machine_check_theme";
 
-  const ROUTES = {
-    overview: () => window.Pages.overview,
-    predict: () => window.Pages.predict,
-    live: () => window.Pages.live,
-    machines: () => window.Pages.machines,
-    analytics: () => window.Pages.analytics,
-    alerts: () => window.Pages.alerts,
-    history: () => window.Pages.history,
-    models: () => window.Pages.models,
-    settings: () => window.Pages.settings,
-    instructions: () => window.Pages.instructions,
-  };
+  function applyTheme(dark) {
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    const btn = document.getElementById("themeToggle");
+    if (btn) btn.textContent = dark ? "Light mode" : "Dark mode";
+  }
 
-  function navigate() {
-    if (typeof activeCleanup === "function") {
+  function initTheme() {
+    let saved = "light";
+    try {
+      saved = localStorage.getItem(THEME_KEY) || "light";
+    } catch (e) {}
+    applyTheme(saved === "dark");
+
+    document.getElementById("themeToggle")?.addEventListener("click", () => {
+      const currentlyDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const nextDark = !currentlyDark;
+      applyTheme(nextDark);
       try {
-        activeCleanup();
-      } catch (e) {
-        console.error(e);
+        localStorage.setItem(THEME_KEY, nextDark ? "dark" : "light");
+      } catch (e) {}
+      // Re-render current page if on Advanced so Chart.js updates theme colors
+      if ((window.location.hash || "").startsWith("#/advanced")) {
+        route();
       }
-      activeCleanup = null;
-    }
-
-    const rawHash = (window.location.hash || "#/overview").replace(/^#\/?/, "");
-    const parts = rawHash.split("/");
-    const rootRoute = parts[0] || "overview";
-
-    const rootEl = document.getElementById("pageRoot");
-    const titleEl = document.getElementById("pageTitle");
-
-    // Highlight sidebar item
-    document.querySelectorAll(".nav-link").forEach((a) => {
-      const target = a.getAttribute("data-route");
-      const isMatch = target === rootRoute || (rootRoute === "machine" && target === "live");
-      a.classList.toggle("active", isMatch);
     });
-
-    // Close mobile sidebar after click
-    document.getElementById("sidebar")?.classList.remove("open");
-
-    if (rootRoute === "machine" && parts[1] && window.Pages.machineDetail) {
-      const mid = decodeURIComponent(parts[1]);
-      titleEl.textContent = `Machine Detail: ${mid}`;
-      activeCleanup = window.Pages.machineDetail.cleanup || null;
-      window.Pages.machineDetail.render(rootEl, mid);
-      return;
-    }
-
-    const pageFactory = ROUTES[rootRoute] || ROUTES.overview;
-    const page = pageFactory ? pageFactory() : null;
-    if (!page) {
-      titleEl.textContent = "Loading...";
-      rootEl.innerHTML = `<div class="card"><p class="muted">Module "${escapeHtml(rootRoute)}" is being loaded.</p></div>`;
-      return;
-    }
-
-    titleEl.textContent = page.title || "Predictive Maintenance";
-    activeCleanup = page.cleanup || null;
-    page.render(rootEl);
   }
 
-  function initShell() {
-    const themeBtn = document.getElementById("themeToggle");
-    themeBtn?.addEventListener("click", () => {
-      darkTheme = !darkTheme;
-      document.documentElement.setAttribute("data-theme", darkTheme ? "dark" : "light");
-      themeBtn.textContent = darkTheme ? "Light Mode" : "Dark Mode";
-      navigate(); // re-render charts with updated theme colors
+  function route() {
+    const raw = (window.location.hash || "#/check").replace(/^#\/?/, "").split("?")[0];
+    const name = raw || "check";
+    const root = document.getElementById("appRoot");
+
+    document.querySelectorAll(".nav-tab").forEach((el) => {
+      el.classList.toggle("active", el.getAttribute("data-route") === name);
     });
 
-    document.getElementById("menuToggle")?.addEventListener("click", () => {
-      document.getElementById("sidebar")?.classList.toggle("open");
-    });
+    const pages = {
+      check: window.Pages?.check,
+      history: window.Pages?.history,
+      help: window.Pages?.help,
+      advanced: window.Pages?.advanced,
+    };
 
-    window.addEventListener("hashchange", navigate);
-    navigate();
+    const page = pages[name] || pages.check;
+    if (page && root) {
+      page.render(root);
+    }
   }
 
-  window.AppRouter = { navigate };
-  window.addEventListener("DOMContentLoaded", initShell);
+  window.addEventListener("hashchange", route);
+  window.addEventListener("DOMContentLoaded", () => {
+    initTheme();
+    route();
+  });
 })();

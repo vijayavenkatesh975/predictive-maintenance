@@ -1,10 +1,10 @@
 /**
- * Central API client and HTML escaping utility.
+ * Lightweight API client and plain-language UI helpers.
  */
 
-function escapeHtml(value) {
-  if (value === null || value === undefined) return "";
-  return String(value)
+function escapeHtml(val) {
+  if (val === null || val === undefined) return "";
+  return String(val)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -12,7 +12,33 @@ function escapeHtml(value) {
     .replace(/'/g, "&#039;");
 }
 
-async function apiRequest(path, options = {}) {
+function showToast(msg) {
+  const root = document.getElementById("toastRoot");
+  if (!root) return;
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+function statusIconSvg(level) {
+  if (level === "safe") {
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+  }
+  if (level === "watch") {
+    return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+  }
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`;
+}
+
+function statusBadgeHtml(level) {
+  const lvl = level === "danger" ? "danger" : level === "watch" ? "watch" : "safe";
+  const label = lvl.toUpperCase();
+  return `<span class="status-badge ${lvl}">${statusIconSvg(lvl)}<span>${label}</span></span>`;
+}
+
+async function fetchJson(path, options = {}) {
   const res = await fetch(path, options);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -22,103 +48,26 @@ async function apiRequest(path, options = {}) {
 }
 
 const API = {
-  // Prediction
-  predict: (payload) =>
-    apiRequest("/api/predict", {
+  getRanges: () => fetchJson("/api/ranges"),
+  predict: (payload, signal) =>
+    fetchJson("/api/predict", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal,
+    }),
+  saveCheck: (payload) =>
+    fetchJson("/api/checks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
-  ingestSensor: (payload) =>
-    apiRequest("/api/sensor/readings", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    }),
-
-  // Simulator
-  simStatus: () => apiRequest("/api/simulator/status"),
-  simStart: (body = {}) =>
-    apiRequest("/api/simulator/start", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  simPause: () => apiRequest("/api/simulator/pause", { method: "POST" }),
-  simResume: () => apiRequest("/api/simulator/resume", { method: "POST" }),
-  simStop: () => apiRequest("/api/simulator/stop", { method: "POST" }),
-  simTick: (body = {}) =>
-    apiRequest("/api/simulator/tick", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  simConfigure: (body = {}) =>
-    apiRequest("/api/simulator/configure", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  simProfile: (body = {}) =>
-    apiRequest("/api/simulator/profile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-
-  // Machines
-  listMachines: () => apiRequest("/api/machines"),
-  createMachine: (body) =>
-    apiRequest("/api/machines", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  updateMachine: (mid, body) =>
-    apiRequest(`/api/machines/${encodeURIComponent(mid)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  machineDetail: (mid, limit = 50) =>
-    apiRequest(`/api/machines/${encodeURIComponent(mid)}?limit=${limit}`),
-  addMaintenance: (mid, body) =>
-    apiRequest(`/api/machines/${encodeURIComponent(mid)}/maintenance`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
-  compareMachines: (ids) =>
-    apiRequest(`/api/machines/compare?ids=${encodeURIComponent(ids.join(","))}`),
-
-  // Analytics & Overview
-  getAnalytics: () => apiRequest("/api/analytics"),
-
-  // Alerts
-  listAlerts: (params = {}) => {
+  listChecks: (params = {}) => {
     const qs = new URLSearchParams(params).toString();
-    return apiRequest(`/api/alerts${qs ? "?" + qs : ""}`);
+    return fetchJson(`/api/checks${qs ? "?" + qs : ""}`);
   },
-  ackAlert: (id) => apiRequest(`/api/alerts/${id}/acknowledge`, { method: "POST" }),
-  resolveAlert: (id) => apiRequest(`/api/alerts/${id}/resolve`, { method: "POST" }),
-
-  // History
-  listHistory: (params = {}) => {
-    const qs = new URLSearchParams(params).toString();
-    return apiRequest(`/api/history${qs ? "?" + qs : ""}`);
-  },
-  getHistoryItem: (id) => apiRequest(`/api/history/${id}`),
-
-  // Models & Stats
-  getModelPerformance: () => apiRequest("/api/models/performance"),
-  getTrainingStats: () => apiRequest("/api/models/stats"),
-
-  // Settings
-  getSettings: () => apiRequest("/api/settings"),
-  saveSettings: (body) =>
-    apiRequest("/api/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+  getCheck: (id) => fetchJson(`/api/checks/${id}`),
+  clearChecks: () => fetchJson("/api/checks", { method: "DELETE" }),
+  getModelInfo: () => fetchJson("/api/model-info"),
+  uploadBatch: (formData) => fetchJson("/api/batch", { method: "POST", body: formData }),
 };

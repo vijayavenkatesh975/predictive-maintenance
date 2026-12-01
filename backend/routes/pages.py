@@ -1,4 +1,4 @@
-"""Static frontend serving and Render health-check routes."""
+"""Static frontend and Render health-check routes."""
 from flask import Blueprint, current_app, jsonify, send_from_directory
 
 pages_bp = Blueprint("pages", __name__)
@@ -10,6 +10,6 @@ def index():
 
 
 @pages_bp.route("/health")
-def health_check():
-    """Lightweight health-check endpoint for Render and uptime monitors."""
+def health():
+    """Health check endpoint for Render."""
     return jsonify({"status": "ok"}), 200

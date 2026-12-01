@@ -1,10 +1,31 @@
-"""SQLite database connection, schema initialization, seeding, and settings helpers."""
+"""SQLite connection, schema initialization, and safe migration from older multi-table schemas."""
 from datetime import datetime
 import json
 from pathlib import Path
 import sqlite3
 
-from config import DATA_DIR, DB_PATH, DEFAULT_SETTINGS, MODELS_DIR, SCHEMA_PATH
+from config import (
+    DB_PATH,
+    DISCLAIMER,
+    FAILURE_CAUSE_TRANSLATIONS,
+    LEVEL_COPY,
+    SAFE_MAX_PERCENT,
+    SCHEMA_PATH,
+    WATCH_MAX_PERCENT,
+)
+
+OBSOLETE_TABLES = [
+    "alerts",
+    "predictions",
+    "sensor_readings",
+    "maintenance_logs",
+    "machines",
+    "model_metrics",
+    "model_versions",
+    "settings",
+    "app_settings",
+    "readings",
+]
 
 
 def now_iso() -> str:
@@ -19,123 +40,112 @@ def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
-def init_db(db_path: Path = DB_PATH) -> None:
-    """Create tables if missing and seed default settings, simulator fleet, and model metadata."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
-    with get_connection(db_path) as conn:
-        conn.executescript(schema_sql)
-        ts = now_iso()
-
-        # Seed default settings if missing
-        for k, v in DEFAULT_SETTINGS.items():
-            conn.execute(
-                "INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
-                (k, v, ts),
-            )
-
-        # Seed default 6 simulated fleet machines if machines table is empty
-        cnt = conn.execute("SELECT COUNT(*) FROM machines").fetchone()[0]
-        if cnt == 0:
-            default_machines = [
-                ("SIM-M1", "Simulated Mill #1", "L", "Bay A (Simulated)", "healthy", 1),
-                ("SIM-M2", "Simulated Mill #2", "L", "Bay A (Simulated)", "wearing_tool", 1),
-                ("SIM-M3", "Simulated Mill #3", "M", "Bay B (Simulated)", "healthy", 1),
-                ("SIM-M4", "Simulated Mill #4", "L", "Bay B (Simulated)", "overloaded", 1),
-                ("SIM-M5", "Simulated Mill #5", "M", "Bay C (Simulated)", "overheating", 1),
-                ("SIM-M6", "Simulated Mill #6", "H", "Bay C (Simulated)", "healthy", 1),
-            ]
-            for mid, name, mtype, loc, prof, is_sim in default_machines:
-                conn.execute(
-                    """
-                    INSERT INTO machines (machine_id, name, type, location, profile, status, is_simulated, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
-                    """,
-                    (mid, name, mtype, loc, prof, is_sim, ts, ts),
-                )
-
-        conn.commit()
-    sync_model_metadata_to_db(db_path)
+def _table_exists(conn: sqlite3.Connection, table: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+    ).fetchone()
+    return row is not None
 
 
-def sync_model_metadata_to_db(db_path: Path = DB_PATH) -> None:
-    """Record current trained model metrics and version in SQLite if not yet recorded."""
-    version_file = MODELS_DIR / "model_version.json"
-    metrics_file = MODELS_DIR / "metrics.json"
-    if not version_file.exists() or not metrics_file.exists():
+def _migrate_old_checks_if_present(conn: sqlite3.Connection) -> None:
+    """Preserve non-simulated historical manual/sensor checks before dropping obsolete tables."""
+    if not (_table_exists(conn, "predictions") and _table_exists(conn, "sensor_readings")):
         return
 
-    v_data = json.loads(version_file.read_text(encoding="utf-8"))
-    m_data = json.loads(metrics_file.read_text(encoding="utf-8"))
-    ver = v_data.get("model_version", "3.0.0")
-    selected = v_data.get("selected_model", m_data.get("best", "XGB"))
-    ts = now_iso()
+    existing_count = conn.execute("SELECT COUNT(*) FROM checks").fetchone()[0]
+    if existing_count > 0:
+        return
 
-    with get_connection(db_path) as conn:
-        existing = conn.execute("SELECT version FROM model_versions WHERE version = ?", (ver,)).fetchone()
-        if not existing:
-            conn.execute(
-                """
-                INSERT INTO model_versions (version, selected_model, calibration_method, data_hash, trained_at, notes)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    ver,
-                    selected,
-                    v_data.get("calibration_method", ""),
-                    v_data.get("data_hash", ""),
-                    v_data.get("trained_at", ts),
-                    "Stratified 80/20 split, leak-free StandardScaler->SMOTE(0.25)->Classifier pipeline.",
-                ),
-            )
-            for name, m_metrics in m_data.get("models", {}).items():
-                conn.execute(
-                    """
-                    INSERT INTO model_metrics (model_name, model_version, metrics_json, is_selected, recorded_at)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (name, ver, json.dumps(m_metrics), 1 if name == selected else 0, ts),
-                )
-            conn.commit()
+    rows = conn.execute(
+        """
+        SELECT p.created_at, p.machine_id, p.calibrated_prob, p.mode_probs_json,
+               p.explanation_json, sr.type, sr.air_temp, sr.process_temp,
+               sr.rotational_speed, sr.torque, sr.tool_wear, sr.input_temp_unit
+        FROM predictions p
+        INNER JOIN sensor_readings sr ON p.reading_id = sr.id
+        WHERE COALESCE(sr.is_simulated, 0) = 0
+        ORDER BY p.id ASC
+        """
+    ).fetchall()
 
+    for r in rows:
+        risk_pct = int(round(float(r["calibrated_prob"]) * 100))
+        if risk_pct < SAFE_MAX_PERCENT:
+            level = "safe"
+        elif risk_pct <= WATCH_MAX_PERCENT:
+            level = "watch"
+        else:
+            level = "danger"
 
-def ensure_machine(conn: sqlite3.Connection, machine_id: str, mtype: str, is_simulated: int = 0) -> None:
-    """Ensure a machine row exists before inserting sensor readings (respecting FK constraints)."""
-    row = conn.execute("SELECT machine_id FROM machines WHERE machine_id = ?", (machine_id,)).fetchone()
-    if not row:
-        ts = now_iso()
-        label = f"{machine_id} (Simulated)" if is_simulated else f"{machine_id}"
-        loc = "Simulator" if is_simulated else "External / Manual"
+        headline = LEVEL_COPY[level]["headline"]
+
+        causes = []
+        try:
+            mp = json.loads(r["mode_probs_json"] or "{}")
+            for code, info in mp.items():
+                if info.get("reliable") and (info.get("probability") or 0) >= 0.4:
+                    tr = FAILURE_CAUSE_TRANSLATIONS.get(code, {})
+                    causes.append({
+                        "code": code,
+                        "plain_name": tr.get("plain_name", info.get("name", code)),
+                        "action": tr.get("action", "Inspect this machine."),
+                    })
+        except Exception:
+            pass
+
+        main_problem = causes[0]["plain_name"] if causes else ("No specific problem detected" if level == "safe" else "Elevated wear or load")
+        factors = []
+        try:
+            ex = json.loads(r["explanation_json"] or "{}")
+            for item in ex.get("top_features", [])[:3]:
+                if item.get("direction") == "increases":
+                    factors.append({
+                        "label": item.get("feature", ""),
+                        "message": f"{item.get('feature', '')} ({item.get('value', '')} {item.get('unit', '')}) increased risk",
+                    })
+        except Exception:
+            pass
+
         conn.execute(
             """
-            INSERT INTO machines (machine_id, name, type, location, profile, status, is_simulated, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 'healthy', 'active', ?, ?, ?)
+            INSERT INTO checks (
+                created_at, machine_name, type, air_temp, process_temp, rpm, torque,
+                tool_wear, input_temp_unit, risk_percent, level, headline, main_problem,
+                likely_causes_json, top_factors_json, disclaimer
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (machine_id, label, mtype, loc, is_simulated, ts, ts),
+            (
+                r["created_at"],
+                r["machine_id"] or "Unnamed machine",
+                r["type"],
+                r["air_temp"],
+                r["process_temp"],
+                r["rotational_speed"],
+                r["torque"],
+                r["tool_wear"],
+                r["input_temp_unit"] or "K",
+                risk_pct,
+                level,
+                headline,
+                main_problem,
+                json.dumps(causes),
+                json.dumps(factors),
+                DISCLAIMER,
+            ),
         )
 
 
-def get_settings(db_path: Path = DB_PATH) -> dict:
-    """Return all settings as a dictionary."""
+def init_db(db_path: Path = DB_PATH) -> None:
+    """Initialize checks table, migrate any existing non-simulated predictions, and drop obsolete tables."""
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with get_connection(db_path) as conn:
-        rows = conn.execute("SELECT key, value FROM settings").fetchall()
-        out = dict(DEFAULT_SETTINGS)
-        for r in rows:
-            out[r["key"]] = r["value"]
-        return out
+        conn.executescript(schema_sql)
+        _migrate_old_checks_if_present(conn)
 
-
-def update_settings(updates: dict, db_path: Path = DB_PATH) -> dict:
-    """Persist validated settings updates to SQLite."""
-    ts = now_iso()
-    with get_connection(db_path) as conn:
-        for k, v in updates.items():
-            conn.execute(
-                """
-                INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-                """,
-                (str(k), str(v), ts),
-            )
+        # Safely drop obsolete live-monitoring/simulator/alert tables
+        conn.execute("PRAGMA foreign_keys = OFF")
+        for tbl in OBSOLETE_TABLES:
+            conn.execute(f"DROP TABLE IF EXISTS {tbl}")
+        conn.execute("PRAGMA foreign_keys = ON")
         conn.commit()
-    return get_settings(db_path)
