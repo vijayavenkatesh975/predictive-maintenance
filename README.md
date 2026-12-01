@@ -1,12 +1,111 @@
 # Machine Health Check (AI-Driven Predictive Maintenance)
 
-A simple, plain-language web tool that lets anyone—even with zero technical background—check whether a machine is **SAFE**, needs a **WATCH**, or is in **DANGER**, right as you move sliders or enter numbers.
+A fast, plain-language **Predictive Maintenance & Machine Health Monitoring** web application built with **Flask, SQLite, scikit-learn / XGBoost, SHAP, and vanilla JavaScript/SVG (plus PWA support)**. Designed so anyone—even with zero technical background—can check whether an industrial machine is **SAFE (`0–25%`)**, needs a **WATCH (`26–60%`)**, or is in **DANGER (`61–100%`)** immediately as sliders move or numbers change.
 
-> **Important Note:** All predictions are estimates based on the synthetic **UCI AI4I 2020** sample dataset, not a guarantee of machine safety or future breakdown timing.
+> **Important Note:** All predictions are estimates based on the synthetic **UCI AI4I 2020** sample dataset (`data/predictive_maintenance.csv`), not a guarantee of machine safety or future breakdown timing.
 
 ---
 
-## 1. Three Ways to Use the App
+## Table of Contents
+1. [About the Website & Pages](#1-about-the-website--pages)
+2. [How Predictions Work (Hybrid Risk Engine + ML)](#2-how-predictions-work-hybrid-risk-engine--ml)
+3. [Machine Inputs & Dataset Cleaning](#3-machine-inputs--dataset-cleaning)
+4. [API Endpoints & Project Structure](#4-api-endpoints--project-structure)
+5. [Three Ways to Use the App](#5-three-ways-to-use-the-app)
+6. [How to Run (Step-by-Step Copy-Paste Guides)](#6-how-to-run-step-by-step-copy-paste-guides)
+7. [Troubleshooting Table](#7-troubleshooting-table)
+8. [Deploying to Render & Environment Variables](#8-deploying-to-render--environment-variables)
+
+---
+
+## 1. About the Website & Pages
+
+The website has **3 main everyday tabs** in the top navigation bar plus **1 hidden technical page** in the footer, alongside a **Dark Mode** toggle and installable **PWA** support:
+
+### 1. Check a Machine (`#/check` — Home Page)
+- **Quick Examples & Reset:** One-click test presets (**Healthy machine**, **Overheating machine**, **Worn-out tool**) and **Reset** so first-time visitors can explore immediately.
+- **Friendly Controls with Health Zones:** Select machine quality grade (**Light (L)**, **Medium (M)**, **Heavy (H)**), switch temperature units live between **Kelvin (K)** and **Celsius (°C)**, and adjust 5 synchronized sliders / number boxes with color-coded green/yellow/red safety zones.
+- **Instant Results (No Reloads):** Smooth debounced predictions combine optimistic client-side responsiveness with server-side ML + SHAP analysis:
+  - **Traffic-Light Status & Speedometer Gauge:** Animated `0–100%` risk score classified into **SAFE** (`<= 25%`), **WATCH** (`26–60%`), or **DANGER** (`> 60%`) with 3-point hysteresis to avoid boundary flicker.
+  - **What is likely wrong (5 Cause Meters):** Ranks specific failure risks—**Tool is worn out [TWF]**, **Machine is overheating [HDF]**, **Power problem [PWF]**, **Machine is overloaded [OSF]**, and **Random unexpected fault [RNF]**.
+  - **Interactive 3-Part Machine SVG Diagram:** Tap or hover over **Cooling**, **Motor/Load**, or **Tool** to inspect part-level health and plain-English guidance.
+  - **Fastest Ways to Lower Risk (What-If Cards):** Compares your current risk against concrete adjustments (for example, reducing tool wear or load).
+  - **Risk Curve & Save to History:** Plots a 40-point `/api/sweep` curve across an input's range, lets you save named checks to SQLite History, and shows a sticky bottom status bar on mobile screens.
+
+### 2. History (`#/history`)
+- Browse past saved checks stored in SQLite (`data/maintenance.db`).
+- Live **search** by machine name or main problem and filter by status (**All statuses**, **Safe only**, **Watch only**, **Danger only**).
+- Re-open any saved check's full details, **Download as CSV** (`/api/checks/export.csv`), or **Clear history**.
+
+### 3. Help (`#/help`)
+- **5-Step Guide & Word Guide:** Plain-language explanations of every input and failure mode, plus a **"Show technical names"** toggle to reveal original dataset sensor names (e.g., `Torque [Nm]`) across the UI.
+- **Use on Any Device:** Auto-detects **Phone**, **Tablet**, **Windows**, **Mac**, or **Linux** and displays copyable terminal commands, **Install app (PWA)** steps, and a **"Test my device"** check.
+
+### 4. Advanced (`#/advanced` — Footer Link)
+- Technical view loaded on demand with **Chart.js** visualizations: model benchmark metrics, calibration summary, feature importance, dual labels, and **CSV Batch Check** (`/api/batch`) with a downloadable starter template (`/api/batch/template.csv`).
+
+---
+
+## 2. How Predictions Work (Hybrid Risk Engine + ML)
+
+A raw classifier trained on imbalanced data (`~3.3%` failure rate) can stay overly flat between edge cases. To make the risk meter **smooth, monotonic, and physically meaningful** whenever any slider moves, `backend/services/predictor.py` and `backend/services/risk_engine.py` pair a **continuous physical rule engine** with a **calibrated machine learning model**:
+
+- **Continuous Physical Cause Ramps (`risk_engine.py`):**
+  - **Overheating (`HDF`):** Evaluates `temp_diff = process_temp - air_temp` (ramping as `temp_diff` narrows below `10.5 K` toward `8.6 K` alongside low RPM near `1380 rpm`, or extreme working temperature).
+  - **Power problem (`PWF`):** Computes mechanical power $P = \tau \cdot \omega = \text{torque} \times \text{rpm} \times \frac{2\pi}{60}$ and ramps risk outside the `3,500 W – 9,000 W` operating band.
+  - **Overload (`OSF`):** Tracks `strain = tool_wear * torque` ramping from `70%` to `100%` of the grade threshold (`L = 11,000`, `M = 12,000`, `H = 13,000` min·Nm).
+  - **Worn tool (`TWF`):** Smoothly ramps as tool wear increases from `150` to `240 min`.
+- **Calibrated ML & SHAP Explanations:**
+  - `ml/retrain_balanced.py` trains class-balanced models with 5-fold stratified CV (`XGB_BALANCED` + isotonic calibration in `models/calibrated_model.pkl`, achieving **Precision `0.8548`**, **Recall `0.8030`**, **F1 `0.8281`**, **F2 `0.8129`**, **ROC-AUC `0.9855`**, and **Brier score `0.0097`** on the `1,995`-row test split).
+  - `backend/services/explain.py` uses `shap.TreeExplainer` to surface top contributing sensor readings in plain language.
+
+---
+
+## 3. Machine Inputs & Dataset Cleaning
+
+| Web Input | Original Dataset Feature | Range / Values | Plain Meaning |
+|---|---|---|---|
+| `type` | `Type [L/M/H]` | `L`, `M`, `H` | Machine quality grade (Light / Medium / Heavy) |
+| `air_temp` | `Air temperature [K]` | `K` or `°C` | Room temperature around the machine |
+| `process_temp` | `Process temperature [K]` | `K` or `°C` | Machine's working temperature |
+| `rpm` | `Rotational speed [rpm]` | `rpm` | How fast the spindle/machine is spinning |
+| `torque` | `Torque [Nm]` | `Nm` | How hard the machine is working |
+| `tool_wear` | `Tool wear [min]` | `min` | How long the cutting tool has been used |
+
+- **Intentional Dataset Cleaning (`ml/preprocessing.py`):** Starts from the 10,000-row **UCI AI4I 2020** dataset (`data/predictive_maintenance.csv`), merges `TWF / HDF / PWF / OSF / RNF` into `Failure Type` and `Target`, drops identifiers (`UDI`, `Product ID`), and **intentionally removes 27 contradictory rows** (`Target=0` with a failure flag set, or `Target=1` with `No Failure`), resulting in **9,973 cleaned rows** (`7,978` train / `1,995` test in `data/cleaned_data.csv`). `Failure Type` and `Target` are never used as model inputs (zero target leakage).
+
+---
+
+## 4. API Endpoints & Project Structure
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/` & `/health` | `GET` | Serves the single-page web UI and Render health check |
+| `/api/labels` & `/api/ranges` | `GET` | Dual plain/technical labels, slider ranges, presets, and rule config |
+| `/api/predict` | `POST` | Instant hybrid prediction, cause meters, part states, What-Ifs, SHAP factors |
+| `/api/sweep` | `GET` | Generates a 40-point risk curve across one input slider |
+| `/api/checks` & `/api/checks/<id>` | `GET`, `POST`, `DELETE` | Save, search, filter, inspect, or clear check history in SQLite |
+| `/api/checks/export.csv` | `GET` | Downloads saved check history as CSV |
+| `/api/batch` & `/api/batch/template.csv` | `POST`, `GET` | Batch predicts uploaded UTF-8 CSV files (up to 2 MB) |
+| `/api/model-info` | `GET` | Returns model benchmarks, calibration report, feature importance, training stats |
+
+```text
+predictive-maintenance/
+├── backend/                # Flask app factory, SQLite DB, routes & hybrid risk/SHAP services
+├── frontend/               # Responsive HTML/CSS/JS SPA, SVG visuals, PWA manifest & service worker
+├── ml/                     # Preprocessing, EDA plots, training, failure-mode models & balanced calibration
+├── models/                 # Trained models (.pkl), training stats, feature importance & metrics.json
+├── data/                   # Raw UCI AI4I 2020 CSV and cleaned_data.csv (SQLite created at runtime)
+├── tests/                  # Pytest suite covering presets, monotonic sweeps, boundaries & history CRUD
+├── run.py                  # Cross-platform Waitress server launcher (supports --lan + terminal QR code)
+├── check_setup.py          # Pre-flight environment, package, model & DB verification script
+├── start.bat / start.sh    # One-click local launchers for Windows and macOS/Linux
+└── Dockerfile / docker-compose.yml
+```
+
+---
+
+## 5. Three Ways to Use the App
 
 ### A. Use Online (Easiest — No Installation)
 - Open your Render website link (`https://<your-service-name>.onrender.com`) in any browser on any phone, tablet, or computer.
@@ -25,7 +124,7 @@ Run everything locally at `http://localhost:5000`—fast, private, and works off
 
 ---
 
-## 2. How to Run (Step-by-Step Copy-Paste Guides)
+## 6. How to Run (Step-by-Step Copy-Paste Guides)
 
 > **Python Version Note:** Our pinned ML libraries (`numpy==2.5.5`, `xgboost==3.4.1`, `shap==0.54.1`) require **Python 3.12** (`.python-version` is `3.12.13`). Using Python 3.12 avoids missing wheel build errors.
 
@@ -168,7 +267,7 @@ Then open **`http://localhost:5000`**. Uses a compact `python:3.12-slim` image w
 
 ---
 
-## 3. Troubleshooting Table
+## 7. Troubleshooting Table
 
 | Problem | What to Do |
 |---|---|
@@ -183,7 +282,7 @@ Then open **`http://localhost:5000`**. Uses a compact `python:3.12-slim` image w
 
 ---
 
-## 4. Deploying to Render & Environment Variables
+## 8. Deploying to Render & Environment Variables
 
 | Setting | Value |
 |---|---|
