@@ -1,0 +1,23 @@
+{
+  "class_counts": {
+    "0": 9643,
+    "1": 330
+  },
+  "failure_types": {
+    "Heat Dissipation Failure": 115,
+    "Power Failure": 91,
+    "Overstrain Failure": 78,
+    "Tool Wear Failure": 46
+  },
+  "type_rate": {
+    "H": 2.0,
+    "L": 3.86,
+    "M": 2.64
+  },
+  "wear_rate": {
+    "Low": 2.09,
+    "Moderate": 2.29,
+    "High": 2.44,
+    "Critical": 15.39
+  }
+}

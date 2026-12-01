@@ -1,0 +1,34 @@
+{
+  "KNN": {
+    "Type": 0.0481,
+    "Air temperature": 0.1654,
+    "Process temperature": 0.1153,
+    "Rotational speed": 0.2543,
+    "Torque": 0.2875,
+    "Tool wear": 0.1295
+  },
+  "SVC": {
+    "Type": 0.0336,
+    "Air temperature": 0.226,
+    "Process temperature": 0.1537,
+    "Rotational speed": 0.2437,
+    "Torque": 0.1859,
+    "Tool wear": 0.1571
+  },
+  "RFC": {
+    "Type": 0.0438,
+    "Air temperature": 0.1802,
+    "Process temperature": 0.0685,
+    "Rotational speed": 0.2365,
+    "Torque": 0.294,
+    "Tool wear": 0.1769
+  },
+  "XGB": {
+    "Type": 0.0395,
+    "Air temperature": 0.1873,
+    "Process temperature": 0.1024,
+    "Rotational speed": 0.2058,
+    "Torque": 0.2906,
+    "Tool wear": 0.1744
+  }
+}

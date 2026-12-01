@@ -1,0 +1,17 @@
+{
+  "model_version": "3.0.0",
+  "trained_at": "2026-12-01 17:24:13",
+  "selected_model": "RFC",
+  "calibration_method": "sigmoid",
+  "data_hash": "ee4c8d554fbb79f1",
+  "features": [
+    "Type",
+    "Air temperature",
+    "Process temperature",
+    "Rotational speed",
+    "Torque",
+    "Tool wear"
+  ],
+  "smote_ratio": 0.25,
+  "random_state": 42
+}

@@ -1,0 +1,65 @@
+{
+  "dataset": "UCI AI4I 2020 Predictive Maintenance (Synthetic)",
+  "cleaned_rows": 9973,
+  "train_rows": 7978,
+  "test_rows": 1995,
+  "test_failure_rate": 0.0331,
+  "features": {
+    "Type": {
+      "unit": "Variant (L/M/H)",
+      "min": 0.0,
+      "max": 2.0,
+      "mean": 0.5023,
+      "std": 0.6711,
+      "p1": 0.0,
+      "p99": 2.0
+    },
+    "Air temperature": {
+      "unit": "K",
+      "min": 295.3,
+      "max": 304.5,
+      "mean": 300.0032,
+      "std": 1.9975,
+      "p1": 295.9,
+      "p99": 304.1
+    },
+    "Process temperature": {
+      "unit": "K",
+      "min": 305.7,
+      "max": 313.8,
+      "mean": 310.0057,
+      "std": 1.4788,
+      "p1": 306.6,
+      "p99": 313.2
+    },
+    "Rotational speed": {
+      "unit": "rpm",
+      "min": 1168.0,
+      "max": 2886.0,
+      "mean": 1539.7536,
+      "std": 181.0862,
+      "p1": 1271.77,
+      "p99": 2198.38
+    },
+    "Torque": {
+      "unit": "Nm",
+      "min": 3.8,
+      "max": 76.6,
+      "mean": 39.9253,
+      "std": 10.0117,
+      "p1": 16.6,
+      "p99": 63.0
+    },
+    "Tool wear": {
+      "unit": "min",
+      "min": 0.0,
+      "max": 253.0,
+      "mean": 107.6424,
+      "std": 63.6407,
+      "p1": 0.0,
+      "p99": 223.0
+    }
+  },
+  "type_note": "Type L/M/H represent product quality variants in the AI4I 2020 dataset, not machine categories.",
+  "computed_at": "2026-12-01 17:23:12"
+}
