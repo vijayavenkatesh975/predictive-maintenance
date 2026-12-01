@@ -897,58 +897,57 @@
   },
   "best": "RFC",
   "calibration": {
-    "brier_raw": 0.0171,
-    "brier_calibrated": 0.0118,
-    "ece_raw": 0.0269,
-    "ece_calibrated": 0.0033,
-    "calibrated_auc": 0.9856,
-    "calibrated_pr_auc": 0.8331,
+    "brier_raw": 0.0162,
+    "brier_calibrated": 0.0097,
+    "ece_raw": 0.021,
+    "ece_calibrated": 0.0063,
+    "calibrated_auc": 0.9855,
+    "calibrated_pr_auc": 0.8712,
     "curve_raw": {
       "mean_predicted": [
-        0.0075,
-        0.1882,
-        0.3112,
-        0.4287,
-        0.5579,
-        0.6991,
-        0.8249,
-        0.9175
+        0.0046,
+        0.1816,
+        0.3117,
+        0.4324,
+        0.5751,
+        0.6896,
+        0.8109,
+        0.9711
       ],
       "fraction_positive": [
-        0.0017,
-        0.0455,
-        0.0488,
-        0.0606,
-        0.3077,
-        0.5263,
-        0.8125,
-        0.9615
+        0.0033,
+        0.0227,
+        0.0,
+        0.0769,
+        0.0,
+        0.25,
+        0.5556,
+        0.8095
       ]
     },
     "curve_calibrated": {
       "mean_predicted": [
-        0.0062,
-        0.1805,
-        0.2993,
-        0.4415,
-        0.5675,
-        0.7064,
-        0.8232,
-        0.9105
+        0.0049,
+        0.172,
+        0.3,
+        0.4313,
+        0.5777,
+        0.6835,
+        0.8092,
+        0.9525
       ],
       "fraction_positive": [
-        0.0047,
-        0.1667,
-        0.3333,
-        0.4615,
-        0.5385,
+        0.0037,
+        0.0513,
+        0.375,
+        0.25,
         0.7143,
-        0.7857,
-        1.0
+        0.75,
+        0.625,
+        0.9722
       ]
     },
-    "method": "sigmoid",
-    "note": "SMOTE oversampling during training shifts class priors from ~3.3% to 20%, inflating raw probabilities. Probability calibration (sigmoid) rescales model scores back toward real dataset priors."
+    "method": "isotonic"
   },
   "failure_mode_models": {
     "TWF": {
@@ -1025,5 +1024,38 @@
     "min_test_support": 10,
     "min_recall": 0.5,
     "min_pr_auc": 0.4
+  },
+  "balanced_retrain": {
+    "selected": "XGB_BALANCED",
+    "before_smote_raw": {
+      "Precision": 0.6437,
+      "Recall": 0.8485,
+      "F1": 0.732,
+      "F2": 0.7977,
+      "AUC": 0.9854
+    },
+    "before_smote_cal": {
+      "Precision": 0.8036,
+      "Recall": 0.6818,
+      "F1": 0.7377,
+      "F2": 0.7031,
+      "AUC": 0.9856
+    },
+    "after_balanced_raw": {
+      "Precision": 0.6591,
+      "Recall": 0.8788,
+      "F1": 0.7532,
+      "F2": 0.8239,
+      "AUC": 0.9846
+    },
+    "after_balanced_cal": {
+      "Precision": 0.8548,
+      "Recall": 0.803,
+      "F1": 0.8281,
+      "F2": 0.8129,
+      "AUC": 0.9855
+    },
+    "brier_calibrated": 0.0097,
+    "calibration_method": "isotonic"
   }
 }

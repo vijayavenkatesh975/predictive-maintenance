@@ -1,0 +1,78 @@
+{
+  "inputs": {
+    "type": {
+      "friendly": "Machine quality grade",
+      "original": "Type [L/M/H]",
+      "full": "Machine quality grade (Type [L/M/H])",
+      "helper": "Pick the quality grade of the machine",
+      "unit": "L/M/H"
+    },
+    "air_temp": {
+      "friendly": "Room temperature around the machine",
+      "original": "Air temperature [K]",
+      "full": "Room temperature around the machine (Air temperature [K])",
+      "unit": "K"
+    },
+    "process_temp": {
+      "friendly": "Machine's working temperature",
+      "original": "Process temperature [K]",
+      "full": "Machine's working temperature (Process temperature [K])",
+      "unit": "K"
+    },
+    "rpm": {
+      "friendly": "How fast the machine is spinning",
+      "original": "Rotational speed [rpm]",
+      "full": "How fast the machine is spinning (Rotational speed [rpm])",
+      "unit": "rpm"
+    },
+    "torque": {
+      "friendly": "How hard the machine is working",
+      "original": "Torque [Nm]",
+      "full": "How hard the machine is working (Torque [Nm])",
+      "unit": "Nm"
+    },
+    "tool_wear": {
+      "friendly": "How long the tool has been used",
+      "original": "Tool wear [min]",
+      "full": "How long the tool has been used (Tool wear [min])",
+      "unit": "min"
+    }
+  },
+  "causes": {
+    "TWF": {
+      "friendly": "Tool is worn out",
+      "original": "Tool Wear Failure [TWF]",
+      "full": "Tool is worn out (Tool Wear Failure [TWF])",
+      "action": "Replace or sharpen the cutting tool soon.",
+      "part": "tool"
+    },
+    "HDF": {
+      "friendly": "Machine is overheating",
+      "original": "Heat Dissipation Failure [HDF]",
+      "full": "Machine is overheating (Heat Dissipation Failure [HDF])",
+      "action": "Inspect the cooling system today.",
+      "part": "cooling"
+    },
+    "PWF": {
+      "friendly": "Power problem",
+      "original": "Power Failure [PWF]",
+      "full": "Power problem (Power Failure [PWF])",
+      "action": "Check the power supply and motor load.",
+      "part": "motor"
+    },
+    "OSF": {
+      "friendly": "Machine is overloaded",
+      "original": "Overstrain Failure [OSF]",
+      "full": "Machine is overloaded (Overstrain Failure [OSF])",
+      "action": "Reduce the work load or inspect the drive.",
+      "part": "motor"
+    },
+    "RNF": {
+      "friendly": "Random unexpected fault",
+      "original": "Random Failures [RNF]",
+      "full": "Random unexpected fault (Random Failures [RNF])",
+      "action": "Run a general safety inspection before starting.",
+      "part": "motor"
+    }
+  }
+}

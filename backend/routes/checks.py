@@ -168,8 +168,19 @@ def export_checks_csv():
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([
-        "id", "date", "machine_name", "type", "air_temp_k", "process_temp_k",
-        "rpm", "torque_nm", "tool_wear_min", "risk_percent", "status", "headline", "main_problem"
+        "id",
+        "date",
+        "machine_name",
+        "Machine quality grade (Type [L/M/H])",
+        "Room temperature around the machine (Air temperature [K])",
+        "Machine's working temperature (Process temperature [K])",
+        "How fast the machine is spinning (Rotational speed [rpm])",
+        "How hard the machine is working (Torque [Nm])",
+        "How long the tool has been used (Tool wear [min])",
+        "risk_percent",
+        "status",
+        "headline",
+        "main_problem",
     ])
     for r in rows:
         writer.writerow([

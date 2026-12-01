@@ -1,7 +1,7 @@
 /**
- * Hidden Page 4: "Advanced" (linked only from footer)
- * Loads Chart.js dynamically on demand, displays technical ML metrics, ROC & feature importance,
- * and provides CSV Batch Check upload + downloadable results & template CSV.
+ * Hidden Page 4: "Advanced" (footer link only)
+ * Loads Chart.js dynamically on demand, uses dual labels ("Friendly (Original)"),
+ * displays model metrics/ROC/feature importance + CSV Batch Check.
  */
 
 window.Pages = window.Pages || {};
@@ -14,7 +14,7 @@ function ensureChartJsLoaded() {
     const s = document.createElement("script");
     s.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
     s.onload = resolve;
-    s.onerror = () => reject(new Error("Could not load Chart.js library."));
+    s.onerror = () => reject(new Error("Could not load Chart.js."));
     document.head.appendChild(s);
   });
 }
@@ -23,17 +23,18 @@ window.Pages.advanced = {
   async render(root) {
     advCharts.forEach((c) => c.destroy());
     advCharts = [];
-
-    root.innerHTML = `<div class="card"><p>Loading technical metrics and batch check tool...</p></div>`;
+    root.innerHTML = `<div class="card"><p>Loading technical details...</p></div>`;
 
     let info;
+    let labels;
     let chartLoaded = false;
     try {
-      info = await API.getModelInfo();
+      [info, labels] = await Promise.all([API.getModelInfo(), API.getLabels()]);
     } catch (err) {
       root.innerHTML = `<div class="card"><p class="inline-error">${escapeHtml(err.message)}</p></div>`;
       return;
     }
+
     try {
       await ensureChartJsLoaded();
       chartLoaded = Boolean(window.Chart);
@@ -49,16 +50,31 @@ window.Pages.advanced = {
     const bestM = models[bestName] || {};
     const cm = bestM.confusion_matrix || [[0, 0], [0, 0]];
     const fi = (info.feature_importance || {})[bestName] || {};
+    const retrain = metrics.balanced_retrain || null;
+
+    const origToDual = {
+      "Type": labels.inputs.type.full,
+      "Air temperature": labels.inputs.air_temp.full,
+      "Process temperature": labels.inputs.process_temp.full,
+      "Rotational speed": labels.inputs.rpm.full,
+      "Torque": labels.inputs.torque.full,
+      "Tool wear": labels.inputs.tool_wear.full,
+    };
 
     root.innerHTML = `
       <h1>Advanced &amp; Technical Details</h1>
-      <p class="lead">Model performance metrics, dataset details, and CSV batch checking for technical users.</p>
+      <p class="lead">Model performance, calibration details, dataset summary, and CSV batch checking.</p>
 
       <div class="card" style="margin-bottom:1.25rem">
         <h2>Batch Check (Upload CSV)</h2>
         <p class="helper-text" style="margin-top:0">
-          Upload a CSV with up to 500 rows (<code>machine_name, type, air_temp, process_temp, rpm, torque, tool_wear, temp_unit</code>)
-          to check many machines at once.
+          Columns: <code>machine_name</code>,
+          <code>type</code> (${escapeHtml(labels.inputs.type.full)}),
+          <code>air_temp</code> (${escapeHtml(labels.inputs.air_temp.full)}),
+          <code>process_temp</code> (${escapeHtml(labels.inputs.process_temp.full)}),
+          <code>rpm</code> (${escapeHtml(labels.inputs.rpm.full)}),
+          <code>torque</code> (${escapeHtml(labels.inputs.torque.full)}),
+          <code>tool_wear</code> (${escapeHtml(labels.inputs.tool_wear.full)}).
         </p>
         <form id="batchForm" class="btn-row" style="margin-bottom:0.85rem">
           <input id="batchFile" type="file" accept=".csv" required style="max-width:320px">
@@ -69,29 +85,39 @@ window.Pages.advanced = {
       </div>
 
       <div class="card" style="margin-bottom:1.25rem">
-        <h2>Active Model Summary (${escapeHtml(bestName)} v${escapeHtml(version.model_version || "3.0.0")})</h2>
+        <h2>Model Summary (${escapeHtml(retrain ? retrain.selected : bestName)} v${escapeHtml(version.model_version || "3.0.0")})</h2>
         <p class="helper-text" style="margin-top:0">
           Dataset: <strong>${escapeHtml(stats.dataset || "UCI AI4I 2020 (Synthetic)")}</strong> —
           ${escapeHtml(stats.cleaned_rows)} cleaned rows (${escapeHtml(stats.train_rows)} train / ${escapeHtml(stats.test_rows)} untouched test,
-          ${((stats.test_failure_rate || 0) * 100).toFixed(2)}% failures). Selected by F2 score to prioritize catching real failures.
+          ${((stats.test_failure_rate || 0) * 100).toFixed(2)}% failures).
         </p>
+
+        ${
+          retrain
+            ? `<div class="helper-text" style="margin-bottom:0.75rem;color:var(--ink)">
+                <strong>Before vs. After Balanced Retraining + Calibration:</strong>
+                SMOTE-RFC calibrated (Precision ${retrain.before_smote_cal.Precision}, Recall ${retrain.before_smote_cal.Recall})
+                &rarr; Balanced ${escapeHtml(retrain.selected)} calibrated (${escapeHtml(retrain.calibration_method)}:
+                Precision <strong>${retrain.after_balanced_cal.Precision}</strong>,
+                Recall <strong>${retrain.after_balanced_cal.Recall}</strong>,
+                F2 <strong>${retrain.after_balanced_cal.F2}</strong>,
+                Brier <strong>${retrain.brier_calibrated}</strong>).
+              </div>`
+            : ""
+        }
 
         <div class="table-wrap">
           <table>
             <thead>
-              <tr>
-                <th>Metric</th>
-                <th>Score</th>
-                <th>Plain Explanation</th>
-              </tr>
+              <tr><th>Metric</th><th>Score</th><th>Plain Explanation</th></tr>
             </thead>
             <tbody>
-              <tr><td><strong>Accuracy</strong></td><td>${((bestM.ACC || 0) * 100).toFixed(1)}%</td><td>How often the model is right overall across all test cycles.</td></tr>
-              <tr><td><strong>Precision</strong></td><td>${((bestM.Precision || 0) * 100).toFixed(1)}%</td><td>When it flags a failure, how often it is truly a failure.</td></tr>
-              <tr><td><strong>Recall</strong></td><td>${((bestM.Recall || 0) * 100).toFixed(1)}%</td><td>Out of all real failures in the test data, how many it caught.</td></tr>
-              <tr><td><strong>F1 Score</strong></td><td>${(bestM.F1 || 0).toFixed(3)}</td><td>Balance between Precision and Recall.</td></tr>
-              <tr><td><strong>F2 Score</strong></td><td>${(bestM.F2 || 0).toFixed(3)}</td><td>Weights Recall twice as high as Precision so missed faults hurt more.</td></tr>
-              <tr><td><strong>ROC-AUC</strong></td><td>${(bestM.AUC || 0).toFixed(3)}</td><td>How well the model separates safe cycles from failing ones across thresholds.</td></tr>
+              <tr><td><strong>Accuracy</strong></td><td>${((retrain ? retrain.after_balanced_raw.AUC && bestM.ACC : bestM.ACC) * 100).toFixed(1)}%</td><td>How often the model is right overall across all test cycles.</td></tr>
+              <tr><td><strong>Precision</strong></td><td>${(((retrain ? retrain.after_balanced_cal.Precision : bestM.Precision) || 0) * 100).toFixed(1)}%</td><td>When it flags a failure, how often it is truly a failure.</td></tr>
+              <tr><td><strong>Recall</strong></td><td>${(((retrain ? retrain.after_balanced_cal.Recall : bestM.Recall) || 0) * 100).toFixed(1)}%</td><td>Out of all real failures in the test data, how many it caught.</td></tr>
+              <tr><td><strong>F1 Score</strong></td><td>${((retrain ? retrain.after_balanced_cal.F1 : bestM.F1) || 0).toFixed(3)}</td><td>Balance between Precision and Recall.</td></tr>
+              <tr><td><strong>F2 Score</strong></td><td>${((retrain ? retrain.after_balanced_cal.F2 : bestM.F2) || 0).toFixed(3)}</td><td>Weights Recall twice as high as Precision so missed faults hurt more.</td></tr>
+              <tr><td><strong>ROC-AUC</strong></td><td>${((retrain ? retrain.after_balanced_cal.AUC : bestM.AUC) || 0).toFixed(3)}</td><td>How well the model separates safe cycles from failing ones.</td></tr>
             </tbody>
           </table>
         </div>
@@ -107,18 +133,11 @@ window.Pages.advanced = {
       </div>
 
       <div class="grid-2">
-        <div class="card">
-          <h3>ROC Curve (All 4 Evaluated Models)</h3>
-          <div class="chart-box"><canvas id="advRoc"></canvas></div>
-        </div>
-        <div class="card">
-          <h3>Feature Importance (${escapeHtml(bestName)})</h3>
-          <div class="chart-box"><canvas id="advFi"></canvas></div>
-        </div>
+        <div class="card"><h3>ROC Curve (Evaluated Models)</h3><div class="chart-box"><canvas id="advRoc"></canvas></div></div>
+        <div class="card"><h3>Feature Importance</h3><div class="chart-box"><canvas id="advFi"></canvas></div></div>
       </div>
     `;
 
-    // Wire Batch CSV upload
     document.getElementById("batchForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const fileIn = document.getElementById("batchFile");
@@ -137,9 +156,22 @@ window.Pages.advanced = {
         const rows = res.rows || [];
 
         const csvLines = [
-          "row,machine_name,status,risk_percent,main_problem,action",
+          [
+            "row",
+            "machine_name",
+            labels.inputs.type.full,
+            labels.inputs.air_temp.full,
+            labels.inputs.process_temp.full,
+            labels.inputs.rpm.full,
+            labels.inputs.torque.full,
+            labels.inputs.tool_wear.full,
+            "status",
+            "risk_percent",
+            "main_problem",
+            "action",
+          ].map((h) => `"${h}"`).join(","),
           ...rows.map((r) =>
-            [r.row, r.machine_name, r.status, r.risk_percent ?? "", r.main_problem, r.action]
+            [r.row, r.machine_name, r.type ?? "", r.air_temp ?? "", r.process_temp ?? "", r.rpm ?? "", r.torque ?? "", r.tool_wear ?? "", r.status, r.risk_percent ?? "", r.main_problem, r.action]
               .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
               .join(",")
           ),
@@ -149,17 +181,12 @@ window.Pages.advanced = {
 
         outEl.innerHTML = `
           <div class="btn-row" style="justify-content:space-between;margin:0.65rem 0">
-            <div>
-              <strong>Checked ${s.total} rows:</strong>
-              ${s.safe} Safe · ${s.watch} Watch · ${s.danger} Danger · ${s.errors} Errors
-            </div>
+            <div><strong>Checked ${s.total} rows:</strong> ${s.safe} Safe · ${s.watch} Watch · ${s.danger} Danger · ${s.errors} Errors</div>
             <a href="${dlUrl}" download="batch_results.csv" class="btn btn-secondary btn-sm">Download Results CSV</a>
           </div>
           <div class="table-wrap">
             <table>
-              <thead>
-                <tr><th>#</th><th>Machine</th><th>Status</th><th>Risk</th><th>Main Problem</th><th>What to do</th></tr>
-              </thead>
+              <thead><tr><th>#</th><th>Machine</th><th>Status</th><th>Risk</th><th>Main Problem</th><th>What to do</th></tr></thead>
               <tbody>
                 ${rows
                   .map(
@@ -186,18 +213,15 @@ window.Pages.advanced = {
       }
     });
 
-    // Render Chart.js visualizations if Chart.js loaded
     if (!chartLoaded) {
-      const rocEl = document.getElementById("advRoc");
-      const fiEl = document.getElementById("advFi");
-      if (rocEl) rocEl.parentElement.innerHTML = '<p class="helper-text">Charts require internet access to load Chart.js, or view the table above.</p>';
-      if (fiEl) fiEl.parentElement.innerHTML = '<p class="helper-text">Feature importance requires Chart.js.</p>';
+      document.getElementById("advRoc").parentElement.innerHTML = '<p class="helper-text">Charts require internet access to load Chart.js.</p>';
+      document.getElementById("advFi").parentElement.innerHTML = '<p class="helper-text">Charts require internet access to load Chart.js.</p>';
       return;
     }
 
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    const tickColor = isDark ? "#CBD5E1" : "#4B5563";
-    const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(17,24,39,0.08)";
+    const tickColor = isDark ? "#CBD5E1" : "#475569";
+    const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)";
     const palette = ["#2563EB", "#16A34A", "#D97706", "#DC2626"];
 
     advCharts.push(
@@ -229,8 +253,8 @@ window.Pages.advanced = {
       new Chart(document.getElementById("advFi"), {
         type: "bar",
         data: {
-          labels: Object.keys(fi),
-          datasets: [{ label: "Relative Importance", data: Object.values(fi), backgroundColor: "#2563EB", borderRadius: 4 }],
+          labels: Object.keys(fi).map((k) => origToDual[k] || k),
+          datasets: [{ label: "Importance", data: Object.values(fi), backgroundColor: "#2563EB", borderRadius: 4 }],
         },
         options: {
           indexAxis: "y",

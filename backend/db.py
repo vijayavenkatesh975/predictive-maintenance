@@ -7,7 +7,7 @@ import sqlite3
 from config import (
     DB_PATH,
     DISCLAIMER,
-    FAILURE_CAUSE_TRANSLATIONS,
+    LABELS,
     LEVEL_COPY,
     SAFE_MAX_PERCENT,
     SCHEMA_PATH,
@@ -84,10 +84,10 @@ def _migrate_old_checks_if_present(conn: sqlite3.Connection) -> None:
             mp = json.loads(r["mode_probs_json"] or "{}")
             for code, info in mp.items():
                 if info.get("reliable") and (info.get("probability") or 0) >= 0.4:
-                    tr = FAILURE_CAUSE_TRANSLATIONS.get(code, {})
+                    tr = LABELS["causes"].get(code, {})
                     causes.append({
                         "code": code,
-                        "plain_name": tr.get("plain_name", info.get("name", code)),
+                        "plain_name": tr.get("friendly", info.get("name", code)),
                         "action": tr.get("action", "Inspect this machine."),
                     })
         except Exception:

@@ -1,11 +1,17 @@
-"""Prediction, ranges, and CSV batch check routes."""
+"""Prediction, ranges, labels, sweep curve, and CSV batch check routes."""
 import csv
 import io
 from flask import Blueprint, Response, current_app, jsonify, request
 
-from config import MAX_BATCH_FILE_BYTES, MAX_BATCH_ROWS
+from config import LABELS, MAX_BATCH_FILE_BYTES, MAX_BATCH_ROWS
 
 predict_bp = Blueprint("predict", __name__, url_prefix="/api")
+
+
+@predict_bp.route("/labels", methods=["GET"])
+def labels():
+    """Shared dictionary of friendly + original bracketed names."""
+    return jsonify(LABELS), 200
 
 
 @predict_bp.route("/ranges", methods=["GET"])
@@ -17,9 +23,6 @@ def ranges():
 @predict_bp.route("/predict", methods=["POST"])
 def predict():
     """Instant prediction endpoint (does NOT write to database)."""
-    limiter = current_app.extensions.get("limiter")
-    if limiter:
-        pass  # Decorated dynamically or handled via app limiter
     payload = request.get_json(silent=True)
     if payload is None:
         return jsonify({"error": "Please send valid JSON sensor values."}), 400
@@ -28,14 +31,32 @@ def predict():
     return jsonify(res), code
 
 
+@predict_bp.route("/sweep", methods=["GET"])
+def sweep():
+    """40-point risk curve across one input's slider range while holding others fixed."""
+    input_key = str(request.args.get("input", "tool_wear")).strip()
+    payload = {
+        "type": request.args.get("type", "M"),
+        "temp_unit": request.args.get("temp_unit", "K"),
+        "air_temp": request.args.get("air_temp", 299.5),
+        "process_temp": request.args.get("process_temp", 310.5),
+        "rpm": request.args.get("rpm", 1540),
+        "torque": request.args.get("torque", 39.5),
+        "tool_wear": request.args.get("tool_wear", 60),
+    }
+    predictor = current_app.extensions["predictor"]
+    res, code = predictor.sweep_input(input_key, payload, points_count=40)
+    return jsonify(res), code
+
+
 @predict_bp.route("/batch/template.csv", methods=["GET"])
 def batch_template():
-    """Downloadable CSV template for batch machine checks."""
+    """Downloadable CSV template with friendly + bracketed original column descriptions."""
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["machine_name", "type", "air_temp", "process_temp", "rpm", "torque", "tool_wear", "temp_unit"])
-    writer.writerow(["Healthy example", "M", "299.5", "309.8", "1540", "39.5", "60", "K"])
-    writer.writerow(["Overheating example", "L", "303.5", "310.8", "1310", "48.0", "120", "K"])
+    writer.writerow(["Healthy example", "M", "299.5", "310.5", "1540", "39.5", "60", "K"])
+    writer.writerow(["Overheating example", "L", "301.2", "310.8", "1460", "42.0", "100", "K"])
     writer.writerow(["Worn tool example", "L", "300.5", "310.8", "1290", "65.0", "230", "K"])
     return Response(
         out.getvalue(),
@@ -46,7 +67,6 @@ def batch_template():
 
 @predict_bp.route("/batch", methods=["POST"])
 def batch_predict():
-    """Process an uploaded CSV of machine readings with strict size & row limits."""
     if "file" not in request.files:
         return jsonify({"error": "Please choose a CSV file to upload."}), 400
 
@@ -104,7 +124,7 @@ def batch_predict():
         else:
             lvl = res["level"]
             summary[lvl] += 1
-            main_prob = res["likely_causes"][0]["plain_name"] if res["likely_causes"] else "No specific problem detected"
+            main_prob = res["likely_causes"][0]["full_name"] if res["likely_causes"] else "No specific problem detected"
             action = res["likely_causes"][0]["action"] if res["likely_causes"] else res["headline"]
             rows_out.append({
                 "row": idx,
