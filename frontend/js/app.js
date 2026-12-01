@@ -78,6 +78,18 @@
     TECH_NAMES_KEY,
   };
 
+  // Capture PWA beforeinstallprompt for the Help page "Install app" button
+  window.__deferredInstallPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    window.__deferredInstallPrompt = e;
+    window.dispatchEvent(new CustomEvent("pwa-install-available"));
+  });
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+
   window.addEventListener("hashchange", route);
   window.addEventListener("DOMContentLoaded", () => {
     detectLowEndDevice();

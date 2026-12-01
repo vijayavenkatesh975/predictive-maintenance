@@ -31,6 +31,13 @@ def test_pages_labels_and_health(client):
     assert "Help" in html
     assert "Advanced" in html
     assert "chart.js" not in html.lower()
+    assert "/manifest.json" in html
+
+    # PWA files served cleanly
+    assert c.get("/manifest.json").status_code == 200
+    assert c.get("/sw.js").status_code == 200
+    assert c.get("/icons/icon-192.png").status_code == 200
+    assert c.get("/icons/icon-512.png").status_code == 200
 
     lbl_res = c.get("/api/labels")
     assert lbl_res.status_code == 200
